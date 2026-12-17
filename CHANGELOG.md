@@ -18,6 +18,40 @@ accepts both, but the store flags the old spelling as deprecated
 (`store_manager.py`) and only the new one is in `schema/manifest_schema.json`.
 
 ## Unreleased
+### Changed: Pillow 13 is now the minimum (`Pillow>=13.0.0,<14.0.0`)
+Pillow 13.0.0 fixes several critical and high CVEs in 12.x (JPEG, TIFF, FlashPix
+heap overflows among them). The old `<13` cap was a precaution, not a known
+break: the `<12` cap before it (issue #121) existed because Pillow 12 removed
+`ImagingCore.unsafe_ptrs`, which the rgbmatrix binding then used. The binding
+now reads `image.getim()` through a shim that uses
+`ImagingMemoryInstance->image32`, and that struct is identical in 12.3 and
+13.0. Verified on a Pi 4 (Trixie, Python 3.13): `scripts/dev/test_pillow_compat.py`
+passes, the image32 read path returns every pixel correctly, and the live panel
+runs normally on 13.0.0. Wheels exist for Bookworm and Trixie, 64-bit (PyPI)
+and 32-bit (piwheels), so nothing compiles on the Pi.
+
+`scripts/install_dependencies_apt.py` now passes each package's full range from
+`web_interface/requirements.txt` to pip (`Pillow>=13.0.0,<14.0.0`, not `Pillow`).
+Before, its pip fallback used the bare name, so pip could install a version
+below the floor or above the cap and still report success.
+
+### Changed: the legacy Vegas hooks are removed in 3.10.0, not 3.9.0
+`BasePlugin.get_supported_vegas_modes()`, `get_vegas_segment_width()`, the
+`vegas_panel_count` setting and the SCROLL / FIXED_SEGMENT distinction were
+due out in 3.9.0, but 3.9.0 shipped them. They still work and still warn; the
+warnings, docs and `VEGAS_LEGACY_REMOVAL` now say 3.10.0.
+
+### Fixed: the setup AP came back at boot and kept the device offline
+
+The setup AP profile (`LEDMatrix-Setup-AP`) was created with NetworkManager's
+default `autoconnect yes`. A device rebooted while the AP was up brought the
+AP back at boot ahead of its saved WiFi, and the new WiFi monitor had not
+started it, so the 15-minute idle timeout never applied -- seen on a Pi that
+stayed in setup mode for an hour with its home network in range. The profile
+is now created with `connection.autoconnect no`, and the monitor adopts an AP
+it finds already running (starting its idle clock and clearing autoconnect on
+the profile, so profiles saved by older releases are fixed too). A
+force-enabled AP is left alone.
 
 ## 3.9.0
 
